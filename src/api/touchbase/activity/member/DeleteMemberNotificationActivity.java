@@ -1,0 +1,48 @@
+package api.touchbase.activity.member;
+
+import api.touchbase.dynamodb.models.Notification;
+import api.touchbase.converters.ModelConverter;
+import api.touchbase.dynamodb.MemberDao;
+import api.touchbase.dynamodb.models.Member;
+import api.touchbase.exceptions.InvalidInputException;
+import api.touchbase.models.objects.NotificationModel;
+import api.touchbase.models.requests.member.DeleteMemberNotificationRequest;
+import api.touchbase.models.results.member.DeleteMemberNotificationResult;
+import com.amazonaws.services.lambda.runtime.Context;
+import com.amazonaws.services.lambda.runtime.RequestHandler;
+
+import javax.inject.Inject;
+import java.util.ArrayList;
+import java.util.List;
+
+public class DeleteMemberNotificationActivity implements RequestHandler<DeleteMemberNotificationRequest, DeleteMemberNotificationResult> {
+    public final MemberDao memberDao;
+
+    @Inject
+    public DeleteMemberNotificationActivity(MemberDao memberDao) {
+        this.memberDao = memberDao;
+    }
+
+
+    @Override
+    public DeleteMemberNotificationResult handleRequest(final DeleteMemberNotificationRequest deleteMemberNotificationRequest, Context context) {
+
+        Member member = memberDao.getMember(deleteMemberNotificationRequest.getId());
+        int indexToRemove = deleteMemberNotificationRequest.getNotificationIndex();
+        List<Notification> memberNotifications = member.getMemberNotifications();
+
+        if (indexToRemove >= memberNotifications.size() || indexToRemove < 0) {
+            throw new InvalidInputException("Member notification index is out of the notifications bounds");
+        }
+
+        memberNotifications.remove(indexToRemove);
+        memberDao.saveMember(member);
+
+        List<NotificationModel> notificationModels = new ArrayList<>();
+        member.getMemberNotifications().forEach(n -> notificationModels.add(ModelConverter.toNotificationModel(n)));
+
+        return DeleteMemberNotificationResult.builder()
+                .withNotifications(notificationModels)
+                .build();
+    }
+}
